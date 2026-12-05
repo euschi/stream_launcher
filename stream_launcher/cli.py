@@ -13,7 +13,8 @@ from .core import LauncherError
 def cmd_list(_args) -> None:
     services = core.list_services()
     if not services:
-        print("Nessun servizio. Aggiungine uno con: stream-launcher add <modello>")
+        print("Nessun servizio. Aggiungine uno con: stream-launcher add <modello> "
+              "oppure stream-launcher new <nome> <indirizzo>")
         return
     w_id = max(len(s.id) for s in services) + 2
     w_name = max(len(s.name) for s in services) + 2
@@ -55,6 +56,25 @@ def cmd_tray(_args) -> None:
 def cmd_add(args) -> None:
     svc = core.add_from_template(args.template, name=args.name, new_id=args.id)
     print(f"Installato «{svc.name}» (id {svc.id}).")
+
+
+def cmd_new(args) -> None:
+    proxy = core.parse_proxy_url(args.proxy or "")
+    if proxy.username and not proxy.password:
+        proxy.password = getpass.getpass(f"Password per {proxy.username}@{proxy.host}: ")
+    if not core.runtime_installed():
+        print("Primo servizio: scarico il motore Firefox, può volerci qualche minuto...")
+    svc = core.add_custom_service(
+        args.name,
+        args.url,
+        new_id=args.id,
+        icon_url=args.icon_url or "",
+        user_agent="" if args.user_agent in (None, "default") else args.user_agent,
+        proxy=proxy,
+        addons=args.addon or [],
+        login_domains=core.split_domains(args.login_domains or ""),
+    )
+    print(f"Creato «{svc.name}» (id {svc.id}): {svc.url}, {svc.proxy.describe()}.")
 
 
 def cmd_duplicate(args) -> None:
@@ -223,6 +243,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name")
     s.add_argument("--id")
     s.set_defaults(func=cmd_add)
+
+    s = sub.add_parser("new", help="crea un servizio personalizzato: indirizzo, proxy, addon a scelta")
+    s.add_argument("name", help="nome mostrato, es. «Netflix USA»")
+    s.add_argument("url", help="indirizzo iniziale, es. https://www.example.com/")
+    s.add_argument("--id", help="predefinito: ricavato dal nome")
+    s.add_argument("--proxy", metavar="URL",
+                   help="es. socks5://host:1080 o http://utente:password@host:3128 "
+                        "(tipi: http, https, socks5, socks4; password omessa = viene chiesta)")
+    s.add_argument("--user-agent", help="default, windows o stringa personalizzata")
+    s.add_argument("--icon-url", help="immagine dell'icona (predefinita: favicon del sito)")
+    s.add_argument("--addon", action="append", metavar="SPEC",
+                   help="amo:<nome>, chrome:<id> o percorso; ripetibile")
+    s.add_argument("--login-domains", help="domini dei login da importare, separati da virgola")
+    s.set_defaults(func=cmd_new)
 
     s = sub.add_parser("duplicate", help="duplica un servizio con un nuovo nome")
     s.add_argument("source")
