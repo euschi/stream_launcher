@@ -285,7 +285,7 @@ def list_services() -> list[Service]:
     return sorted(services, key=lambda s: s.name.lower())
 
 
-def save_service(svc: Service) -> None:
+def validate_service(svc: Service) -> None:
     validate_id(svc.id)
     if not svc.name.strip():
         raise LauncherError("Il nome non può essere vuoto.")
@@ -296,6 +296,9 @@ def save_service(svc: Service) -> None:
     if svc.proxy.type != "none" and not (svc.proxy.host and 0 < svc.proxy.port < 65536):
         raise LauncherError("Per il proxy servono host e porta (1-65535).")
 
+
+def save_service(svc: Service) -> None:
+    validate_service(svc)
     cp = configparser.ConfigParser(interpolation=None)
     cp["service"] = {
         "name": svc.name.strip(),
@@ -345,6 +348,81 @@ def add_from_template(template_id: str, name: str | None = None, new_id: str | N
     if catalog.is_file() and not svc.icon_path.is_file():
         shutil.copyfile(catalog, svc.icon_path)
     refresh_desktop_entry(svc)
+    return svc
+
+
+def normalize_url(url: str) -> str:
+    """Accetta anche «example.com/path»: senza schema si assume https://."""
+    url = url.strip()
+    scheme = re.match(r"^([a-z][a-z0-9+.-]*)://", url, re.I)
+    if scheme:
+        url = scheme.group(1).lower() + url[scheme.end(1):]
+    elif url:
+        url = "https://" + url
+    if not re.match(r"^https?://", url, re.I) or not urllib.parse.urlparse(url).hostname:
+        raise LauncherError(f"Indirizzo «{url}» non valido: serve un sito http:// o https://")
+    return url
+
+
+def parse_proxy_url(text: str) -> Proxy:
+    """«socks5://utente:password@host:porta» → Proxy. Vuoto o «none» = nessun proxy."""
+    text = text.strip()
+    if not text or text.lower() == "none":
+        return Proxy()
+    u = urllib.parse.urlsplit(text if "://" in text else f"http://{text}")
+    ptype = (u.scheme or "http").lower()
+    if ptype in ("socks", "socks5h"):
+        ptype = "socks5"
+    if ptype not in PROXY_TYPES or ptype == "none":
+        raise LauncherError(f"Tipo di proxy «{u.scheme}» non supportato (http, https, socks5, socks4).")
+    try:
+        port = u.port
+    except ValueError as e:
+        raise LauncherError("Porta del proxy non valida.") from e
+    if not u.hostname or not port:
+        raise LauncherError("Proxy: servono host e porta, es. socks5://host:1080")
+    return Proxy(
+        type=ptype,
+        host=u.hostname,
+        port=port,
+        username=urllib.parse.unquote(u.username or ""),
+        password=urllib.parse.unquote(u.password or ""),
+    )
+
+
+def add_custom_service(
+    name: str,
+    url: str,
+    *,
+    new_id: str | None = None,
+    icon_url: str = "",
+    user_agent: str = "",
+    proxy: Proxy | None = None,
+    addons: list[str] | None = None,
+    login_domains: list[str] | None = None,
+) -> Service:
+    """Servizio fuori catalogo: indirizzo, proxy, user agent e addon decisi dall'utente."""
+    name = name.strip()
+    if not name:
+        raise LauncherError("Il nome non può essere vuoto.")
+    svc = Service(
+        id=validate_id(new_id) if new_id else unique_id(name),
+        name=name,
+        url=normalize_url(url),
+        icon_url=icon_url.strip(),
+        user_agent=user_agent.strip(),
+        addons=list(addons or []),
+        proxy=proxy or Proxy(),
+        login_domains=list(login_domains or []),
+    )
+    if svc.config_path.exists():
+        raise LauncherError(f"Esiste già un servizio con ID «{svc.id}».")
+    validate_service(svc)  # prima di scaricare runtime e addon
+    for spec in svc.addons:
+        resolve_addon(spec)  # verifica subito che esistano e siano validi
+    ensure_runtime()
+    save_service(svc)
+    refresh_desktop_entry(svc)  # scarica l'icona indicata o la favicon del sito
     return svc
 
 

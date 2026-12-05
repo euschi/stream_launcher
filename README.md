@@ -32,6 +32,26 @@ in cima ci sono «I tuoi servizi» e sotto il catalogo con **Installa**; il prim
 servizio installato scarica anche il motore Firefox. Da terminale:
 `stream-launcher templates` e `stream-launcher add <modello>`.
 
+### Servizi personalizzati
+
+Qualsiasi sito può diventare un servizio, anche se non è nel catalogo. Nella
+finestra, prima voce del catalogo: **Servizio personalizzato → Crea**, scegli
+nome, indirizzo e (facoltativa) icona; poi si apre la scheda del servizio dove
+imposti proxy, user agent e addon come per gli altri. L'indirizzo senza
+`https://` va bene lo stesso; senza icona si usa la favicon del sito.
+
+Da terminale, tutto in un colpo:
+
+```bash
+stream-launcher new "Netflix USA" https://www.netflix.com/browse \
+    --proxy socks5://utente@1.2.3.4:1080 \
+    --user-agent windows --addon amo:ublock-origin
+```
+
+`--proxy` accetta `http`, `https`, `socks5` e `socks4` nella forma
+`tipo://[utente[:password]@]host:porta`; se c'è l'utente senza password la
+password viene chiesta. Nel menu del terminale c'è la voce `n`.
+
 Se un servizio dice che il browser o il sistema non è supportato, imposta lo
 user agent «Firefox su Windows». Su Linux però alcuni servizi, al contrario,
 bloccano i video proprio con quello user agent (Netflix dà l'errore F7111-1331):
@@ -93,7 +113,7 @@ servizio di elevazione del browser: conviene chiudere il browser prima di import
 **Menu nel terminale**: `stream-launcher menu` (o `stream-launcher m`; su Windows
 `stream-launcher-cli menu`) elenca i servizi con un numero. Scrivi il numero o
 parte del nome (es. `2` o `para`) e il servizio parte in background; `a` installa
-dal catalogo, `q` esce.
+dal catalogo, `n` crea un servizio personalizzato, `q` esce.
 
 ```text
 Stream Launcher 1.03.00
@@ -103,6 +123,7 @@ Stream Launcher 1.03.00
   3  Prime Video
 
   a  installa dal catalogo
+  n  nuovo servizio personalizzato
   q  esci
 
 Avvia (numero o nome):
@@ -114,6 +135,7 @@ Da terminale:
 stream-launcher menu
 stream-launcher list
 stream-launcher run paramountplus
+stream-launcher new "Mio sito" mio.example --proxy http://host:3128  # servizio personalizzato
 stream-launcher duplicate paramountplus --name "Paramount+ USA" [--copy-profile]
 stream-launcher rename netflix "Netflix famiglia"
 stream-launcher proxy paramountplus --type socks5 --host 1.2.3.4 --port 1080 --user io

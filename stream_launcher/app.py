@@ -318,14 +318,67 @@ class ServiceList(QWidget):
                 svc.id,
             )
         catalog = [t for t in core.list_templates() if t.id not in installed]
-        self._section("Catalogo", "Installa solo quello che usi. Il primo servizio scarica anche il motore Firefox."
-                      if catalog else "Hai installato tutto il catalogo.")
+        self._section("Catalogo", "Installa solo quello che usi. Il primo servizio scarica anche il motore Firefox.")
+        busy = "custom" in self.busy
+        button = _button("Creo…" if busy else "Crea", self.create_custom, "" if busy else "accent")
+        button.setEnabled(not busy)
+        self._row(app_icon(), "Servizio personalizzato",
+                  "Qualsiasi sito: indirizzo, proxy, user agent e addon a tua scelta", [button], None)
         for t in catalog:
             icon_file = core.catalog_icon_path(t.id)
             busy = t.id in self.busy
             button = _button("Installo…" if busy else "Installa", lambda tid=t.id: self.install(tid), "" if busy else "accent")
             button.setEnabled(not busy)
             self._row(QIcon(str(icon_file)) if icon_file.is_file() else app_icon(), t.name, _host(t.url), [button], None)
+
+    def create_custom(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Nuovo servizio personalizzato")
+        dialog.setMinimumWidth(460)
+        v = QVBoxLayout(dialog)
+        v.addWidget(_note("Dopo la creazione si apre la scheda del servizio, dove imposti proxy, "
+                          "user agent e addon."))
+        form = QFormLayout()
+        name = QLineEdit(placeholderText="es. Netflix USA")
+        url = QLineEdit(placeholderText="https://www.example.com/")
+        icon_url = QLineEdit(placeholderText="facoltativo: predefinita la favicon del sito")
+        form.addRow("Nome", name)
+        form.addRow("Indirizzo", url)
+        form.addRow("Icona (URL)", icon_url)
+        v.addLayout(form)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        ok = buttons.button(QDialogButtonBox.Ok)
+        ok.setText("Crea")
+        buttons.button(QDialogButtonBox.Cancel).setText("Annulla")
+        ok.setEnabled(False)
+        for field in (name, url):
+            field.textChanged.connect(lambda _: ok.setEnabled(bool(name.text().strip() and url.text().strip())))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        v.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:  # errori di battitura: subito, senza aspettare download
+            core.normalize_url(url.text())
+        except LauncherError as e:
+            self.win.toast(str(e))
+            return
+        args = (name.text(), url.text(), icon_url.text())
+        self.busy.add("custom")
+        self.refresh()
+        self.win.toast("Scarico il motore Firefox e creo il servizio…" if not core.runtime_installed() else "Creo…")
+
+        def done(svc: core.Service) -> None:
+            self.busy.discard("custom")
+            self.win.open_editor(svc.id)
+            self.win.toast(f"«{svc.name}» creato: imposta qui proxy, user agent e addon")
+
+        def failed(err) -> None:
+            self.busy.discard("custom")
+            self.refresh()
+            self.win.toast(f"Creazione non riuscita: {err}")
+
+        run_async(lambda: core.add_custom_service(args[0], args[1], icon_url=args[2]), done, failed)
 
     def install(self, template_id: str) -> None:
         self.busy.add(template_id)
@@ -418,6 +471,8 @@ class Editor(QScrollArea):
         self.ua_custom.setPlaceholderText("User agent personalizzato")
         form.addRow("Nome", self.name)
         form.addRow("Indirizzo iniziale", self.url)
+        self.icon_url = QLineEdit(self.svc.icon_url, placeholderText="predefinita: favicon del sito")
+        form.addRow("Icona (URL)", self.icon_url)
         form.addRow("User agent", self.ua)
         form.addRow("", self.ua_custom)
         form.addRow(_note("Alcuni servizi danno più qualità se il sistema dichiarato è Windows."))
@@ -512,7 +567,11 @@ class Editor(QScrollArea):
     def _test_proxy(self) -> None:
         from .proxytest import ProxyTestError, test_proxy
 
-        svc = self._collect()  # valori della maschera, anche se non ancora salvati
+        try:
+            svc = self._collect()  # valori della maschera, anche se non ancora salvati
+        except LauncherError as e:
+            self.win.toast(str(e))
+            return
         if svc.proxy.type != "none" and not svc.proxy.enabled:
             self.win.toast("Inserisci host e porta del proxy")
             return
@@ -546,8 +605,8 @@ class Editor(QScrollArea):
         return core.Service(
             id=self.svc.id,
             name=self.name.text().strip(),
-            url=self.url.text().strip(),
-            icon_url=self.svc.icon_url,
+            url=core.normalize_url(self.url.text()),
+            icon_url=self.icon_url.text().strip(),
             user_agent=self.ua_custom.text().strip() if ua_key == "custom" else ua_key,
             addons=list(self.addons),
             proxy=proxy,
@@ -563,12 +622,25 @@ class Editor(QScrollArea):
         except LauncherError as e:
             self.win.toast(str(e))
             return
+        new_icon = svc.icon_url != self.svc.icon_url
         self.svc = svc
         running = core.profile_running(svc.profile_dir)
         self.win.toast("Salvato" + (": riavvia il servizio per applicare" if running else ""))
         self.win.list_page.refresh()
         # Voci di menu (su Windows una chiamata a PowerShell): fuori dal thread della GUI.
-        run_async(lambda: core.refresh_desktop_entry(svc, icon=False), lambda _: then and then(), self.win.toast)
+        def entry() -> None:
+            if new_icon:  # icona cambiata: la riscarico
+                svc.icon_path.unlink(missing_ok=True)
+                svc.icon_path.with_suffix(".ico").unlink(missing_ok=True)
+            core.refresh_desktop_entry(svc, icon=new_icon)
+
+        def done(_) -> None:
+            if new_icon:
+                self.win.list_page.refresh()
+            if then:
+                then()
+
+        run_async(entry, done, self.win.toast)
 
     def _ask_duplicate(self) -> None:
         dialog = QDialog(self)

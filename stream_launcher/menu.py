@@ -2,7 +2,8 @@
 
 Elenca i servizi installati con un numero: si sceglie scrivendo il numero o parte
 del nome e il servizio parte in background, così il terminale resta libero.
-Dallo stesso menu si installano i servizi del catalogo. Solo input()/print(),
+Dallo stesso menu si installano i servizi del catalogo o se ne crea uno
+personalizzato (indirizzo e proxy a scelta). Solo input()/print(),
 quindi funziona uguale su Linux e Windows senza dipendenze.
 """
 from __future__ import annotations
@@ -60,6 +61,21 @@ def _catalog(ask: Ask) -> None:
         return
 
 
+def _custom(ask: Ask) -> None:
+    print("\nNuovo servizio personalizzato (invio a vuoto per annullare)\n")
+    name = ask("Nome: ").strip()
+    if not name:
+        return
+    url = ask("Indirizzo (es. https://www.example.com/): ").strip()
+    if not url:
+        return
+    proxy = core.parse_proxy_url(ask("Proxy (es. socks5://utente:password@host:1080, invio = nessuno): "))
+    if not core.runtime_installed():
+        print("Primo servizio: scarico il motore Firefox, può volerci qualche minuto...")
+    svc = core.add_custom_service(name, url, proxy=proxy)
+    print(f"Creato «{svc.name}»: {svc.url}, {svc.proxy.describe()}.")
+
+
 def run(ask: Ask = input, launch: Callable[[str], None] = core.launch_detached) -> None:
     from . import __version__
 
@@ -70,7 +86,7 @@ def run(ask: Ask = input, launch: Callable[[str], None] = core.launch_detached) 
             _print_list(services, lambda s: s.proxy.describe() if s.proxy.enabled else "")
         else:
             print("  Nessun servizio installato.")
-        print("\n  a  installa dal catalogo\n  q  esci")
+        print("\n  a  installa dal catalogo\n  n  nuovo servizio personalizzato\n  q  esci")
         try:
             answer = ask("\nAvvia (numero o nome): ").strip()
         except EOFError:
@@ -81,9 +97,9 @@ def run(ask: Ask = input, launch: Callable[[str], None] = core.launch_detached) 
             return
         if not key:
             continue
-        if key == "a":
+        if key in ("a", "n"):
             try:
-                _catalog(ask)
+                (_catalog if key == "a" else _custom)(ask)
             except LauncherError as e:
                 print(f"Errore: {e}")
             except EOFError:
