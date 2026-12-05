@@ -186,7 +186,7 @@ from stream_launcher import app  # noqa: E402
 qa = QApplication([])
 app._bridge = app._Bridge()
 win = app.Window()
-check(win.list_page.list.count() == 2 + 2 + len(core.list_templates()) - 2, "elenco: sezioni, servizi e catalogo")
+check(win.list_page.list.count() == 2 + 2 + 1 + len(core.list_templates()) - 2, "elenco: sezioni, servizi, personalizzato e catalogo")
 win.open_editor("netflix")
 check(win.editor._collect().proxy == svc.proxy, "editor: valori del servizio")
 win.open_settings()
