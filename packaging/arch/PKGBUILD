@@ -2,7 +2,7 @@
 #   cd packaging/arch && makepkg -si
 # Si costruisce dal ramo main (produzione) di questo repository.
 pkgname=stream-launcher
-pkgver=1.02.01
+pkgver=1.06.00.r0.g856f387
 pkgrel=1
 pkgdesc="Servizi di streaming in finestre Firefox separate: profili, proxy, addon e password"
 arch=('any')
