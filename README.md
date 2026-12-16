@@ -1,5 +1,10 @@
 # Stream Launcher
 
+[![Windows](https://github.com/euschi/stream_launcher/actions/workflows/windows.yml/badge.svg?branch=develop)](https://github.com/euschi/stream_launcher/actions/workflows/windows.yml?query=branch%3Adevelop)
+![coverage](https://github.com/euschi/stream_launcher/raw/badges/coverage.svg)
+[![versione](https://img.shields.io/github/v/tag/euschi/stream_launcher?sort=date&label=versione&color=blue)](https://github.com/euschi/stream_launcher/tags)
+![Python 3.13](https://img.shields.io/badge/Python-3.13-blue)
+
 Launcher per servizi di streaming su Linux e Windows (Netflix, Disney+, Prime Video,
 Paramount+, …) basato sul motore di Firefox (Gecko), senza bisogno di avere
 Firefox installato.

@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.valore }}
     permissions:
       contents: write
     defaults:
@@ -27,16 +29,23 @@ jobs:
           python-version: "3.13"
 
       - name: Dipendenze
-        run: python -m pip install PySide6 cryptography pyinstaller
+        run: python -m pip install PySide6 cryptography pyinstaller coverage
 
       - name: Test (sorgenti, cartelle utente temporanee)
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $env:APPDATA = "$env:RUNNER_TEMP\appdata"; $env:LOCALAPPDATA = "$env:RUNNER_TEMP\localappdata"
           New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null
-          python -m stream_launcher init
-          python windows/smoke_test.py
-          python windows/dialog_shot.py
+          python -m coverage run -p --source=stream_launcher -m stream_launcher init
+          python -m coverage run -p --source=stream_launcher windows/smoke_test.py
+          python -m coverage run -p --source=stream_launcher windows/dialog_shot.py
+
+      - name: Coverage
+        id: coverage
+        run: |
+          python -m coverage combine
+          python -m coverage report
+          "valore=$(python -m coverage report --format=total)" >> $env:GITHUB_OUTPUT
 
       - name: Eseguibile (PyInstaller)
         run: |
@@ -122,3 +131,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/StreamLauncher-Setup-*.exe
+
+  badge:
+    name: Badge
+    needs: [build]
+    if: ${{ !failure() && !cancelled() && (github.ref == 'refs/heads/develop') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency: badge
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pubblica i badge
+        env:
+          COVERAGE: ${{ needs.build.outputs.coverage }}
+        run: .github/scripts/pubblica-badge.sh "coverage=$COVERAGE"
