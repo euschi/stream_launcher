@@ -1,0 +1,13 @@
+# Solo configurazione degli strumenti di test: il progetto non si installa con pip.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["stream_launcher"]
+# Percorsi relativi: così la CI unisce i dati raccolti su Linux e su Windows.
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
