@@ -182,7 +182,8 @@ log in `%LOCALAPPDATA%\stream-launcher`, app in `%LOCALAPPDATA%\Programs\Stream 
 | `stream_launcher/cli.py` | comandi da terminale |
 | `stream_launcher/app.py` | finestra impostazioni e tray (Qt/PySide6, un solo processo per utente) |
 | `windows/` | installer Inno Setup, icona `.ico`, test su Windows reale |
-| `.github/workflows/windows.yml` | test, eseguibile (PyInstaller) e installer per Windows |
+| `tests/` | test unitari (pytest): girano isolati, senza rete, portachiavi né profili reali |
+| `.github/workflows/windows.yml` | test su Linux e Windows con coverage, eseguibile (PyInstaller) e installer per Windows |
 | `templates/*.ini` | modelli dei servizi predefiniti |
 | `config/user.js` | preferenze comuni dei profili (DRM, WebRender, addon) |
 | `config/policies.json` | policy del runtime: telemetria off, DRM sempre attivo |
@@ -194,6 +195,16 @@ log in `%LOCALAPPDATA%\stream-launcher`, app in `%LOCALAPPDATA%\Programs\Stream 
 
 Le icone dei servizi (marchi registrati) non sono nel repo: vengono scaricate
 all'installazione dai siti dei servizi.
+
+### Test
+
+```bash
+pip install pytest coverage cryptography PySide6
+coverage run -m pytest && coverage report
+```
+
+La CI unisce il coverage dei test unitari (Linux) e delle prove su Windows reale,
+e fallisce se il totale scende sotto il 90%.
 
 ## Note
 

@@ -10,3 +10,7 @@ packaging/arch/pkg/
 packaging/arch/stream-launcher/
 packaging/arch/*.pkg.tar.*
 stream_launcher/_version.py
+.pytest_cache/
+.coverage
+.coverage.*
+coverage-*.db
